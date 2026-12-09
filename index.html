@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cosmos Trace — Galaxy Explorer</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#04030c;color:#e8ecff;
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+
+  /* ---------- TOP BAR ---------- */
+  #topbar{position:fixed;top:0;left:0;right:0;height:64px;display:flex;align-items:center;
+    gap:10px;padding:0 14px;z-index:20;pointer-events:none}
+  #topbar > *{pointer-events:auto}
+  .brand{font-weight:800;letter-spacing:.2em;font-size:13px;color:#9ec9ff;
+    text-shadow:0 0 16px rgba(120,170,255,.8);white-space:nowrap}
+  .brand span{color:#ff9ad5;text-shadow:0 0 16px rgba(255,120,200,.8)}
+
+  .searchBox{flex:1;max-width:470px;position:relative}
+  .searchWrap{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;
+    background:rgba(14,18,40,.88);border:1px solid rgba(120,160,255,.28);border-radius:24px;
+    backdrop-filter:blur(10px);box-shadow:0 0 26px rgba(80,120,255,.14)}
+  .searchWrap:focus-within{border-color:rgba(150,190,255,.6);box-shadow:0 0 30px rgba(100,150,255,.3)}
+  #search{flex:1;background:none;border:0;outline:0;color:#dfe8ff;font-size:14px;min-width:0}
+  #search::placeholder{color:#6a789f}
+  #clearBtn{background:none;border:0;color:#7f8dbb;cursor:pointer;font-size:14px;display:none;padding:4px}
+  #clearBtn.show{display:block}
+
+  #suggest{position:absolute;top:48px;left:0;right:0;background:rgba(10,13,30,.97);
+    border:1px solid rgba(120,160,255,.28);border-radius:14px;overflow:hidden;display:none;
+    backdrop-filter:blur(14px);box-shadow:0 18px 50px rgba(0,0,0,.7);z-index:30;max-height:52vh;overflow-y:auto}
+  #suggest.show{display:block}
+  .sugItem{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;font-size:13.5px}
+  .sugItem:hover,.sugItem.active{background:rgba(110,150,255,.16)}
+  .sugItem small{margin-left:auto;color:#6a789f;font-size:11px;letter-spacing:.08em}
+
+  .menuBtn{height:42px;padding:0 16px;border-radius:22px;font-size:12.5px;letter-spacing:.14em;
+    font-weight:700;cursor:pointer;color:#cfe0ff;border:1px solid rgba(140,170,255,.4);
+    background:linear-gradient(135deg,rgba(90,120,255,.28),rgba(180,90,255,.28));
+    backdrop-filter:blur(8px);white-space:nowrap;transition:.2s}
+  .menuBtn:hover{background:linear-gradient(135deg,rgba(110,140,255,.45),rgba(200,110,255,.45));
+    box-shadow:0 0 24px rgba(130,150,255,.4)}
+
+  /* ---------- SIDE PANEL ---------- */
+  #panel{position:fixed;top:0;left:0;bottom:0;width:340px;max-width:88vw;z-index:40;
+    background:rgba(8,10,26,.95);backdrop-filter:blur(16px);
+    border-right:1px solid rgba(120,160,255,.18);display:flex;flex-direction:column;
+    padding:16px 14px;transform:translateX(-103%);
+    transition:transform .38s cubic-bezier(.4,0,.2,1);box-shadow:18px 0 60px rgba(0,0,0,.6)}
+  #panel.open{transform:none}
+  .panelHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .panelHead h2{font-size:12.5px;letter-spacing:.22em;color:#9ec9ff;font-weight:700}
+  #closePanel{background:none;border:0;color:#8fa0cc;font-size:16px;cursor:pointer;padding:6px}
+  #panelSearch{width:100%;height:38px;border-radius:10px;padding:0 12px;font-size:13px;
+    background:rgba(20,24,48,.9);border:1px solid rgba(120,160,255,.22);
+    color:#dfe8ff;outline:none;margin-bottom:10px}
+  #panelSearch:focus{border-color:rgba(150,190,255,.55)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .chip{padding:6px 11px;border-radius:20px;font-size:11.5px;letter-spacing:.06em;cursor:pointer;
+    background:rgba(20,24,48,.85);border:1px solid rgba(120,160,255,.2);color:#93a3cc;transition:.18s}
+  .chip:hover{color:#dfe8ff;border-color:rgba(150,190,255,.5)}
+  .chip.active{background:linear-gradient(135deg,rgba(90,120,255,.4),rgba(180,90,255,.4));
+    color:#fff;border-color:rgba(160,190,255,.7);box-shadow:0 0 16px rgba(120,150,255,.35)}
+  #objList{flex:1;overflow-y:auto;padding-right:4px}
+  #objList::-webkit-scrollbar{width:6px}
+  #objList::-webkit-scrollbar-thumb{background:rgba(120,160,255,.3);border-radius:3px}
+  .groupLabel{font-size:10.5px;letter-spacing:.2em;color:#5f6d99;margin:14px 0 6px 8px}
+  .groupLabel:first-child{margin-top:0}
+  .objItem{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;
+    cursor:pointer;font-size:13.5px;color:#c3cdea;transition:.15s}
+  .objItem:hover{background:rgba(110,150,255,.15);color:#fff}
+  .objItem.sel{background:rgba(110,150,255,.22);color:#fff}
+  .dot{width:9px;height:9px;border-radius:50%;background:currentColor;
+    box-shadow:0 0 9px currentColor;flex:none}
+  .objItem .t{font-size:10px;color:#5f6d99;margin-left:auto;letter-spacing:.08em;text-transform:uppercase}
+
+  /* ---------- INFO CARD ---------- */
+  #card{position:fixed;right:16px;bottom:16px;width:330px;max-width:calc(100% - 32px);z-index:25;
+    background:rgba(10,12,28,.93);border:1px solid rgba(130,160,255,.26);border-radius:16px;
+    padding:16px 16px 14px;backdrop-filter:blur(14px);
+    box-shadow:0 12px 44px rgba(0,0,0,.65);transition:.3s cubic-bezier(.4,0,.2,1)}
+  #card.hidden{opacity:0;transform:translateY(16px);pointer-events:none}
+  #cardClose{position:absolute;top:10px;right:12px;background:none;border:0;color:#7f8dbb;
+    font-size:15px;cursor:pointer}
+  .cardType{display:inline-block;font-size:10px;letter-spacing:.2em;font-weight:700;
+    padding:4px 9px;border-radius:20px;margin-bottom:9px}
+  #cardTitle{font-size:20px;font-weight:700;letter-spacing:.02em;margin-bottom:4px}
+  #cardDist{font-size:11.5px;color:#7f8dbb;letter-spacing:.06em;margin-bottom:10px}
+  #cardDesc{font-size:12.8px;line-height:1.55;color:#a9b5d6}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;left:16px;bottom:16px;display:flex;gap:8px;z-index:25}
+  #hud button{width:44px;height:44px;border-radius:13px;cursor:pointer;font-size:16px;
+    background:rgba(14,18,38,.9);border:1px solid rgba(120,160,255,.25);color:#cfe0ff;
+    backdrop-filter:blur(8px);transition:.18s}
+  #hud button:hover{background:rgba(40,60,120,.9);box-shadow:0 0 18px rgba(110,150,255,.35)}
+  #hud button.off{color:#5f6d99;border-color:rgba(120,160,255,.12)}
+
+  #hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);font-size:11.5px;
+    color:#4d5a80;letter-spacing:.1em;z-index:10;pointer-events:none;text-align:center}
+  @media(max-width:640px){
+    .brand{display:none}
+    #hint{display:none}
+    #card{left:16px;right:16px;width:auto;bottom:74px}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sky"></canvas>
+
+<header id="topbar">
+  <div class="brand">✦ COSMOS <span>TRACE</span></div>
+  <div class="searchBox">
+    <div class="searchWrap">
+      <span style="color:#6a789f;font-size:14px">⌕</span>
+      <input id="search" placeholder="Search any star, planet or black hole…" autocomplete="off" spellcheck="false">
+      <button id="clearBtn">✕</button>
+    </div>
+    <div id="suggest"></div>
+  </div>
+  <button id="menuBtn" class="menuBtn">☰ MENU</button>
+</header>
+
+<aside id="panel">
+  <div class="panelHead">
+    <h2>OBJECT MENU</h2>
+    <button id="closePanel">✕</button>
+  </div>
+  <input id="panelSearch" placeholder="Filter objects…" autocomplete="off">
+  <div class="chips">
+    <button class="chip active" data-f="all">All</button>
+    <button class="chip" data-f="star">Stars</button>
+    <button class="chip" data-f="planet">Planets</button>
+    <button class="chip" data-f="blackhole">Black Holes</button>
+    <button class="chip" data-f="galaxy">Galaxies</button>
+  </div>
+  <div id="objList"></div>
+</aside>
+
+<div id="card" class="hidden">
+  <button id="cardClose">✕</button>
+  <div class="cardType" id="cardType">STAR</div>
+  <div id="cardTitle">—</div>
+  <div id="cardDist">—</div>
+  <div id="cardDesc">—</div>
+</div>
+
+<div id="hud">
+  <button id="zin" title="Zoom in">＋</button>
+  <button id="zout" title="Zoom out">−</button>
+  <button id="home" title="Reset view">⌂</button>
+  <button id="labelsBtn" title="Toggle labels">A</button>
+</div>
+
+<div id="hint">DRAG TO PAN · SCROLL / PINCH TO ZOOM · CLICK AN OBJECT</div>
+
+<script>
+/* =========================================================
+   1. DATA — every searchable object
+   ========================================================= */
+const SUN = { x: -1500, y: 700 };
+
+const OBJECTS = [
+  /* ---------- SOLAR SYSTEM ---------- */
+  { name:'Sun', type:'star', x:SUN.x, y:SUN.y, r:11, color:'#ffd76a',
+    dist:'0 ly · our star',
+    desc:'A G-type main-sequence star holding 99.86% of the Solar System\'s mass. Every planet, comet and asteroid you can see here orbits it.' },
+  { name:'Mercury', type:'planet', x:SUN.x-60, y:SUN.y-30, r:4, color:'#9c9187',
+    dist:'0.0000005 ly · 57.9 M km from Sun',
+    desc:'The smallest planet and the closest to the Sun. Its surface swings between −173 °C and 427 °C.' },
+  { name:'Venus', type:'planet', x:SUN.x-85, y:SUN.y+25, r:5, color:'#e8c88a',
+    dist:'0.0000007 ly · 108 M km from Sun',
+    desc:'Earth\'s twin in size, wrapped in a crushing CO₂ atmosphere that makes it the hottest planet at 465 °C.' },
+  { name:'Earth', type:'planet', x:SUN.x-30, y:SUN.y+75, r:5.4, color:'#4fa8ff',
+    dist:'0.0000002 ly · 149.6 M km from Sun',
+    desc:'The only world known to host life. 71% ocean, one large moon, and a magnetic field that shields it from the solar wind.' },
+  { name:'Mars', type:'planet', x:SUN.x+30, y:SUN.y+90, r:4.6, color:'#e2703a',
+    dist:'0.0000008 ly · 228 M km from Sun',
+    desc:'The red planet — home to Olympus Mons, the tallest volcano in the Solar System, and vast dry river valleys.' },
+  { name:'Jupiter', type:'planet', x:SUN.x+95, y:SUN.y+45, r:7.5, color:'#d8a878',
+    dist:'0.000006 ly · 778 M km from Sun',
+    desc:'The giant of the Solar System. Its Great Red Spot is a storm wider than Earth that has raged for centuries.' },
+  { name:'Saturn', type:'planet', x:SUN.x+130, y:SUN.y-30, r:6.8, color:'#e6cf94',
+    dist:'0.00001 ly · 1.4 B km from Sun',
+    desc:'Famous for its ring system of ice and rock. So low in density it would float in a big enough ocean.' },
+  { name:'Uranus', type:'planet', x:SUN.x+95, y:SUN.y-95, r:6, color:'#8fe3e0',
+    dist:'0.00002 ly · 2.9 B km from Sun',
+    desc:'An ice giant tipped on its side, rolling around the Sun with a 98° axial tilt.' },
+  { name:'Neptune', type:'planet', x:SUN.x+30, y:SUN.y-135, r:6, color:'#5b8dff',
+    dist:'0.00003 ly · 4.5 B km from Sun',
+    desc:'The windiest world known — supersonic storms tear through its atmosphere at over 2,000 km/h.' },
+
+  /* ---------- STARS ---------- */
+  { name:'Proxima Centauri', type:'star', x:-1380, y:620, r:6, color:'#ff8a5c',
+    dist:'4.24 ly', desc:'The closest star to the Sun — a faint red dwarf with at least one planet, Proxima b, in its habitable zone.' },
+  { name:'Alpha Centauri', type:'star', x:-1330, y:665, r:8, color:'#ffe3a3',
+    dist:'4.37 ly', desc:'A triple system: two Sun-like stars orbiting each other, plus Proxima Centauri far out.' },
+  { name:"Barnard's Star", type:'star', x:-1290, y:735, r:6, color:'#ff9a6b',
+    dist:'5.96 ly', desc:'A red dwarf moving across our sky faster than any other star — it shifts a full Moon-width every 180 years.' },
+  { name:'Sirius', type:'star', x:-1150, y:500, r:9, color:'#cfe4ff',
+    dist:'8.6 ly', desc:'The brightest star in Earth\'s night sky. It has a white-dwarf companion, Sirius B, nicknamed "the Pup".' },
+  { name:'Procyon', type:'star', x:-1250, y:565, r:7.5, color:'#f0f4ff',
+    dist:'11.5 ly', desc:'A bright binary in Canis Minor — one of the closest neighbours of the Sun.' },
+  { name:'Betelgeuse', type:'star', x:-900, y:300, r:12, color:'#ff7a4d',
+    dist:'642 ly', desc:'A red supergiant at Orion\'s shoulder. If placed at the Sun\'s position it would swallow Mars\' orbit.' },
+  { name:'Rigel', type:'star', x:-820, y:235, r:10, color:'#b9d4ff',
+    dist:'860 ly', desc:'A blue supergiant marking Orion\'s foot — roughly 120,000 times more luminous than the Sun.' },
+  { name:'Aldebaran', type:'star', x:-1050, y:380, r:10, color:'#ffab6b',
+    dist:'65 ly', desc:'The orange eye of Taurus the Bull, a giant star 44 times the Sun\'s diameter.' },
+  { name:'Vega', type:'star', x:-700, y:850, r:8, color:'#cfdcff',
+    dist:'25 ly', desc:'The zero-point of the old magnitude scale and the anchor of the Summer Triangle.' },
+  { name:'Altair', type:'star', x:-600, y:905, r:7.5, color:'#e6eeff',
+    dist:'16.7 ly', desc:'A fast-spinning star in Aquila — it completes a rotation in under 9 hours.' },
+  { name:'Deneb', type:'star', x:-400, y:1050, r:11, color:'#dfe9ff',
+    dist:'2,600 ly', desc:'One of the most luminous stars visible to the naked eye — around 200,000 Suns of output.' },
+  { name:'Polaris', type:'star', x:-300, y:-400, r:8, color:'#fff2c9',
+    dist:'433 ly', desc:'The North Star — a Cepheid variable that sits almost exactly above Earth\'s north pole.' },
+  { name:'Arcturus', type:'star', x:-1600, y:1200, r:10, color:'#ffcf8a',
+    dist:'37 ly', desc:'The brightest star in the northern celestial hemisphere, a red giant racing through the galaxy.' },
+  { name:'Antares', type:'star', x:-200, y:600, r:13, color:'#ff5d3a',
+    dist:'550 ly', desc:'The "rival of Mars" — a red supergiant at the heart of Scorpius, 700 times the Sun\'s radius.' },
+  { name:'Capella', type:'star', x:-1000, y:-200, r:8, color:'#ffe7b0',
+    dist:'43 ly', desc:'Actually four stars in two binary pairs, all orbiting within roughly the Sun–Earth distance.' },
+  { name:'Spica', type:'star', x:-1800, y:400, r:9, color:'#bcd2ff',
+    dist:'250 ly', desc:'A close binary of hot blue stars in Virgo, so luminous it outshines the Sun 20,000 times.' },
+  { name:'Regulus', type:'star', x:-1400, y:200, r:8, color:'#c7dcff',
+    dist:'79 ly', desc:'The "little king" of Leo — a rapidly rotating blue-white star squashed into an oval.' },
+  { name:'Canopus', type:'star', x:-1900, y:-300, r:10, color:'#fff3d6',
+    dist:'310 ly', desc:'The second-brightest star in the night sky and the favourite navigation beacon of spacecraft.' },
+  { name:'Fomalhaut', type:'star', x:-1700, y:900, r:8, color:'#dbe8ff',
+    dist:'25 ly', desc:'Surrounded by a spectacular dusty debris ring — a young planetary system caught in formation.' },
+  { name:'VY Canis Majoris', type:'star', x:-500, y:1300, r:14, color:'#ff6b3d',
+    dist:'3,900 ly', desc:'One of the largest known stars. Placed at the Sun, its surface would reach beyond Saturn.' },
+  { name:'UY Scuti', type:'star', x:600, y:1200, r:14, color:'#ff8a4d',
+    dist:'5,100 ly', desc:'A hypergiant among the biggest stars known — roughly 1,700 times the Sun\'s radius.' },
+  { name:'Eta Carinae', type:'star', x:900, y:400, r:13, color:'#ff9bc4',
+    dist:'7,500 ly', desc:'A unstable double star that erupted in the 1840s and is expected to explode as a supernova.' },
+  { name:'Achernar', type:'star', x:1300, y:-600, r:8, color:'#b7cdff',
+    dist:'139 ly', desc:'The flattest known star — it spins so fast its equator bulges 50% wider than its poles.' },
+  { name:'Mira', type:'star', x:300, y:-700, r:9, color:'#ff8f5e',
+    dist:'300 ly', desc:'A pulsing red giant that brightens and fades over 332 days, with a comet-like tail of gas 13 ly long.' },
+  { name:'R136a1', type:'star', x:1600, y:900, r:13, color:'#a8c4ff',
+    dist:'165,000 ly · in the LMC',
+    desc:'The most massive star known — around 200 solar masses, burning 5 million times brighter than the Sun.' },
+
+  /* ---------- BLACK HOLES ---------- */
+  { name:'Sagittarius A*', type:'blackhole', x:0, y:0, r:10, color:'#b06bff',
+    dist:'26,000 ly · galactic centre',
+    desc:'The supermassive black hole at the heart of our Milky Way — about 4.3 million solar masses, and the whole galaxy spins around it.' },
+  { name:'Cygnus X-1', type:'blackhole', x:-750, y:950, r:8, color:'#b06bff',
+    dist:'7,200 ly', desc:'The first black hole ever identified (1964). It feeds on a blue supergiant companion, blasting out X-rays.' },
+  { name:'V616 Monocerotis', type:'blackhole', x:-350, y:520, r:8, color:'#b06bff',
+    dist:'3,000 ly', desc:'A stellar-mass black hole about 6 times the Sun\'s mass, quietly siphoning gas from its companion star.' },
+  { name:'GRO J1655-40', type:'blackhole', x:-1200, y:1100, r:8, color:'#b06bff',
+    dist:'11,000 ly', desc:'A "microquasar" — a black hole firing twin jets of matter at 90% the speed of light.' },
+  { name:'Gaia BH1', type:'blackhole', x:-600, y:200, r:7, color:'#b06bff',
+    dist:'1,560 ly', desc:'The closest known black hole to Earth, found in 2022 by watching its Sun-like companion wobble.' },
+  { name:'M87*', type:'blackhole', x:2600, y:-1800, r:12, color:'#b06bff',
+    dist:'53.5 Mly', desc:'The first black hole ever photographed, in 2019. It weighs 6.5 billion Suns and powers a 5,000-ly jet.' },
+  { name:'TON 618', type:'blackhole', x:3200, y:2200, r:12, color:'#b06bff',
+    dist:'18.2 billion ly', desc:'One of the most massive black holes known — about 66 billion solar masses, powering an ultraluminous quasar.' },
+  { name:'Phoenix A', type:'blackhole', x:-3000, y:-2000, r:12, color:'#b06bff',
+    dist:'5.7 billion ly', desc:'A contender for the largest known black hole, with an estimated mass near 100 billion Suns.' },
+
+  /* ---------- GALAXIES ---------- */
+  { name:'Andromeda (M31)', type:'galaxy', x:4200, y:-3000, r:55, color:'#ff9ad5',
+    dist:'2.5 Mly', desc:'The nearest large spiral galaxy and the most distant thing visible to the naked eye. It will merge with the Milky Way in ~4.5 billion years.' },
+  { name:'Triangulum (M33)', type:'galaxy', x:4800, y:-2400, r:45, color:'#ff9ad5',
+    dist:'2.7 Mly', desc:'The third-largest member of the Local Group — a delicate, low-density spiral.' },
+  { name:'Whirlpool (M51)', type:'galaxy', x:-4500, y:3200, r:50, color:'#ff9ad5',
+    dist:'23 Mly', desc:'The classic "grand design" spiral, caught mid-collision with a smaller companion galaxy.' },
+  { name:'Sombrero (M104)', type:'galaxy', x:-3800, y:-3400, r:50, color:'#ff9ad5',
+    dist:'31 Mly', desc:'A spiral seen edge-on, with a brilliant bulge and a dark dust lane across its middle.' },
+  { name:'Large Magellanic Cloud', type:'galaxy', x:2200, y:2600, r:42, color:'#ff9ad5',
+    dist:'163,000 ly', desc:'A satellite galaxy of the Milky Way and home to the Tarantula Nebula — the most active star factory nearby.' },
+  { name:'Centaurus A', type:'galaxy', x:5200, y:1000, r:48, color:'#ff9ad5',
+    dist:'12 Mly', desc:'An elliptical galaxy with a dramatic dust band and a supermassive black hole jet aimed at us.' }
+];
+
+/* =========================================================
+   2. SETUP
+   ========================================================= */
+const canvas = document.getElementById('sky');
+const ctx = canvas.getContext('2d');
+let cw = 0, ch = 0, dpr = 1;
+
+const MINZ = 0.035, MAXZ = 16;
+const cam = { x: 0, y: 0, z: 0.13 };
+let flyTween = null;
+let t = 0, lastNow = performance.now();
+let selected = null, hovered = null, showLabels = true;
+
+const TYPE_LABEL = { star:'STAR', planet:'PLANET', blackhole:'BLACK HOLE', galaxy:'GALAXY' };
+const TYPE_COLOR = { star:'#ffd76a', planet:'#4fa8ff', blackhole:'#b06bff', galaxy:'#ff9ad5' };
+
+function hexToRgb(h){ h=h.replace('#',''); if(h.length===3) h=h.split('').map(c=>c+c).join('');
+  const n=parseInt(h,16); return [n>>16&255, n>>8&255, n&255]; }
+OBJECTS.forEach((o,i)=>{ o.rgb = hexToRgb(o.color); o.seed = i*1.7; });
+
+/* ---------- procedural galaxy ---------- */
+const GAL_COLORS = [
+  'rgba(150,180,255,.70)','rgba(195,215,255,.85)','rgba(255,236,205,.85)',
+  'rgba(255,208,158,.80)','rgba(255,255,255,.95)','rgba(255,180,150,.65)'
+];
+const galBuckets = GAL_COLORS.map(()=>[]);
+
+(function buildGalaxy(){
+  const ARMS = 4;
+  // spiral arms
+  for(let i=0;i<6200;i++){
+    const f = Math.pow(Math.random(), 0.55);
+    const r = 130 + f*3850;
+    const arm = i % ARMS;
+    const ang = arm*(Math.PI*2/ARMS) + f*4.6
+              + (Math.random()-0.5)*0.75*(1.15 - f*0.5)
+              + (Math.random()-0.5)*0.30;
+    const jr = (Math.random()-0.5)*300*(1.1 - f*0.5);
+    const x = Math.cos(ang)*(r+jr);
+    const y = Math.sin(ang)*(r+jr)*0.62;
+    const ci = f < 0.16 ? (2 + (Math.random()<0.5?1:0))
+             : (Math.random()<0.45 ? 4 : (Math.random()<0.5 ? 0 : 1));
+    galBuckets[ci].push(x, y, 5 + Math.random()*16);
+  }
+  // central bulge
+  for(let i=0;i<1600;i++){
+    const a = Math.random()*Math.PI*2;
+    const r = Math.pow(Math.random(),1.8)*760;
+    const x = Math.cos(a)*r, y = Math.sin(a)*r*0.68;
+    const ci = Math.random()<0.6 ? 2 : 3;
+    galBuckets[ci].push(x, y, 6 + Math.random()*15);
+  }
+  // halo / field stars
+  for(let i=0;i<900;i++){
+    const a = Math.random()*Math.PI*2;
+    const r = 300 + Math.pow(Math.random(),0.7)*4400;
+    const x = Math.cos(a)*r, y = Math.sin(a)*r*0.66;
+    galBuckets[Math.random()<0.5?0:4].push(x, y, 4 + Math.random()*9);
+  }
+})();
+
+/* ---------- distant background stars ---------- */
+const bgStars = [];
+for(let i=0;i<340;i++){
+  bgStars.push({ x:Math.random(), y:Math.random(),
+    s: Math.random()*1.4+0.4, a: Math.random()*0.55+0.15, ph: Math.random()*6.28 });
+}
+
+/* =========================================================
+   3. CAMERA / RESIZE
+   ========================================================= */
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cw = window.innerWidth; ch = window.innerHeight;
+  canvas.width = Math.floor(cw*dpr); canvas.height = Math.floor(ch*dpr);
+  canvas.style.width = cw+'px'; canvas.style.height = ch+'px';
+}
+window.addEventListener('resize', resize);
+resize();
+
+function w2s(x,y){ return [ (x-cam.x)*cam.z + cw/2, (y-cam.y)*cam.z + ch/2 ]; }
+function s2w(sx,sy){ return [ (sx-cw/2)/cam.z + cam.x, (sy-ch/2)/cam.z + cam.y ]; }
+const clamp = (v,a,b)=> v<a?a:v>b?b:v;
+
+function fitView(){
+  const zx = cw/(2*4500), zy = ch/(2*3100);
+  cam.z = clamp(Math.min(zx,zy), MINZ, MAXZ);
+  cam.x = 0; cam.y = 0;
+  flyTween = null;
+}
+fitView();
+
+function zoomFor(o){
+  if(o.type==='planet') return 3.4;
+  if(o.type==='blackhole') return 2.6;
+  if(o.type==='galaxy') return 0.5;
+  return o.name==='Sun' ? 2.8 : 2.1;
+}
+
+function flyTo(o, zoom){
+  const tz = zoom || zoomFor(o);
+  flyTween = { fx:cam.x, fy:cam.y, fz:cam.z, tx:o.x, ty:o.y, tz,
+               start:performance.now(), dur:950 };
+}
+
+/* =========================================================
+   4. RENDER
+   ========================================================= */
+function render(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  // deep space
+  const bgg = ctx.createRadialGradient(cw*0.5, ch*0.45, 0, cw*0.5, ch*0.45, Math.max(cw,ch)*0.9);
+  bgg.addColorStop(0,'#0b0a22'); bgg.addColorStop(0.55,'#06040f'); bgg.addColorStop(1,'#020106');
+  ctx.fillStyle = bgg; ctx.fillRect(0,0,cw,ch);
+
+  drawFarStars();
+  drawGalaxy();
+  drawObjects();
+  drawSelectionFX();
+}
+
+function drawFarStars(){
+  const ox = -cam.x*0.02, oy = -cam.y*0.02;
+  for(let i=0;i<bgStars.length;i++){
+    const s = bgStars[i];
+    const sx = ((s.x*cw + ox) % cw + cw) % cw;
+    const sy = ((s.y*ch + oy) % ch + ch) % ch;
+    const a = s.a * (0.55 + 0.45*Math.sin(t*1.6 + s.ph));
+    ctx.fillStyle = 'rgba(200,220,255,' + a.toFixed(3) + ')';
+    ctx.fillRect(sx, sy, s.s, s.s);
+  }
+}
+
+function drawGalaxy(){
+  // core glow
+  const gx = (0-cam.x)*cam.z + cw/2;
+  const gy = (0-cam.y)*cam.z + ch/2;
+  const gr = 2300*cam.z;
+  if(gr > 1 && gx > -gr*2 && gx < cw+gr*2 && gy > -gr*2 && gy < ch+gr*2){
+    const g = ctx.createRadialGradient(gx,gy,0,gx,gy,gr);
+    g.addColorStop(0,   'rgba(255,235,195,.32)');
+    g.addColorStop(0.13,'rgba(255,208,150,.17)');
+    g.addColorStop(0.42,'rgba(140,120,255,.09)');
+    g.addColorStop(1,   'rgba(60,40,140,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(gx,gy,gr,0,7); ctx.fill();
+  }
+
+  // stars
+  for(let bi=0; bi<galBuckets.length; bi++){
+    const arr = galBuckets[bi];
+    if(!arr.length) continue;
+    ctx.fillStyle = GAL_COLORS[bi];
+    ctx.beginPath();
+    for(let i=0;i<arr.length;i+=3){
+      const sx = (arr[i]-cam.x)*cam.z + cw/2;
+      if(sx < -14 || sx > cw+14) continue;
+      const sy = (arr[i+1]-cam.y)*cam.z + ch/2;
+      if(sy < -14 || sy > ch+14) continue;
+      let s = arr[i+2]*cam.z;
+      if(s < 0.55) s = 0.55; else if(s > 2.4) s = 2.4;
+      ctx.rect(sx, sy, s, s);
+    }
+    ctx.fill();
+  }
+}
+
+function drawObject(o, sx, sy, sr, isSel){
+  const [r,g,b] = o.rgb;
+
+  if(o.type === 'blackhole'){
+    // outer halo
+    const gl = ctx.createRadialGradient(sx,sy,sr*0.5,sx,sy,sr*7);
+    gl.addColorStop(0,'rgba(160,95,255,.55)');
+    gl.addColorStop(0.35,'rgba(110,60,210,.16)');
+    gl.addColorStop(1,'rgba(60,20,120,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(sx,sy,sr*7,0,7); ctx.fill();
+
+    // accretion disk
+    ctx.save();
+    ctx.translate(sx,sy);
+    ctx.rotate(t*0.7 + o.seed);
+    ctx.scale(1, 0.34);
+    const dg = ctx.createRadialGradient(0,0,sr*0.85,0,0,sr*3.4);
+    dg.addColorStop(0,   'rgba(255,190,110,0)');
+    dg.addColorStop(0.40,'rgba(255,155,80,.90)');
+    dg.addColorStop(0.72,'rgba(255,95,170,.45)');
+    dg.addColorStop(1,   'rgba(140,60,255,0)');
+    ctx.fillStyle = dg;
+    ctx.beginPath(); ctx.arc(0,0,sr*3.4,0,7); ctx.fill();
+    ctx.restore();
+
+    // event horizon
+    ctx.fillStyle = '#04000c';
+    ctx.beginPath(); ctx.arc(sx,sy,sr,0,7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,180,100,.85)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(sx,sy,sr*1.16,0,7); ctx.stroke();
+    return;
+  }
+
+  if(o.type === 'galaxy'){
+    ctx.save();
+    ctx.translate(sx,sy);
+    ctx.rotate(o.seed);
+    ctx.scale(1, 0.55);
+    const gg = ctx.createRadialGradient(0,0,0,0,0,sr*2.1);
+    gg.addColorStop(0,   'rgba(255,225,255,.95)');
+    gg.addColorStop(0.25,'rgba(255,155,215,.65)');
+    gg.addColorStop(0.6, 'rgba(190,110,255,.22)');
+    gg.addColorStop(1,   'rgba(120,60,200,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(0,0,sr*2.1,0,7); ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if(o.type === 'planet'){
+    // glow
+    const pg = ctx.createRadialGradient(sx,sy,sr,sx,sy,sr*3.6);
+    pg.addColorStop(0,'rgba('+r+','+g+','+b+',.45)');
+    pg.addColorStop(1,'rgba('+r+','+g+','+b+',0)');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(sx,sy,sr*3.6,0,7); ctx.fill();
+    // lit sphere
+    const sg = ctx.createRadialGradient(sx-sr*0.42, sy-sr*0.42, sr*0.05, sx, sy, sr*1.06);
+    sg.addColorStop(0,   'rgba(255,255,255,.95)');
+    sg.addColorStop(0.35,'rgb('+r+','+g+','+b+')');
+    sg.addColorStop(1,   'rgb('+((r*0.32)|0)+','+((g*0.32)|0)+','+((b*0.32)|0)+')');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(sx,sy,sr,0,7); ctx.fill();
+    return;
+  }
+
+  // star
+  const gl = ctx.createRadialGradient(sx,sy,0,sx,sy,sr*5);
+  gl.addColorStop(0,   'rgba('+r+','+g+','+b+',.95)');
+  gl.addColorStop(0.14,'rgba('+r+','+g+','+b+',.45)');
+  gl.addColorStop(0.44,'rgba('+r+','+g+','+b+',.10)');
+  gl.addColorStop(1,   'rgba('+r+','+g+','+b+',0)');
+  ctx.fillStyle = gl;
+  ctx.beginPath(); ctx.arc(sx,sy,sr*5,0,7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.95)';
+  ctx.beginPath(); ctx.arc(sx,sy,Math.max(sr*0.52,1.2),0,7); ctx.fill();
+}
+
+const visible = [];
+
+function drawObjects(){
+  visible.length = 0;
+
+  for(let i=0;i<OBJECTS.length;i++){
+    const o = OBJECTS[i];
+    const sx = (o.x-cam.x)*cam.z + cw/2;
+    const sy = (o.y-cam.y)*cam.z + ch/2;
+    if(sx < -260 || sx > cw+260 || sy < -260 || sy > ch+260){ o._vis = false; continue; }
+    const sr = Math.max(o.r*cam.z, o.type==='galaxy' ? 4 : 3);
+    o._vis = true; o._sx = sx; o._sy = sy; o._sr = sr;
+    visible.push(o);
+    drawObject(o, sx, sy, sr, o === selected);
+  }
+
+  // ---- labels with collision avoidance ----
+  if(!showLabels && !selected) return;
+  const placed = [];
+  const list = visible.slice().sort((a,b)=>{
+    if(a===selected) return -1;
+    if(b===selected) return 1;
+    const da = Math.hypot(a._sx-cw/2, a._sy-ch/2);
+    const db = Math.hypot(b._sx-cw/2, b._sy-ch/2);
+    return da - db;
+  });
+
+  ctx.font = '600 11.5px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  for(const o of list){
+    const isSel = o === selected;
+    if(!showLabels && !isSel) continue;
+
+    const w = ctx.measureText(o.name).width;
+    const lx = o._sx;
+    const ly = o._sy - o._sr - 11;
+    const rect = [lx-w/2-5, ly-11, w+10, 15];
+
+    if(!isSel){
+      let hit = false;
+      for(const p of placed){
+        if(!(rect[0] > p[0]+p[2] || rect[0]+rect[2] < p[0] ||
+             rect[1] > p[1]+p[3] || rect[1]+rect[3] < p[1])){ hit = true; break; }
+      }
+      if(hit) continue;
+    }
+    placed.push(rect);
+
+    ctx.shadowColor = 'rgba(0,0,0,.9)';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = isSel ? '#ffffff'
+                  : 'rgba(' + o.rgb[0] + ',' + o.rgb[1] + ',' + o.rgb[2] + ',.92)';
+    ctx.fillText(o.name, lx, ly);
+    ctx.shadowBlur = 0;
+  }
+  ctx.textAlign = 'left';
+}
+
+function drawSelectionFX(){
+  if(!selected) return;
+
+  if(selected._vis){
+    const sx = selected._sx, sy = selected._sy;
+    const R = Math.max(selected._sr*2.3, 26);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    ctx.save();
+    ctx.rotate(t*0.9);
+    ctx.strokeStyle = 'rgba(150,205,255,.95)';
+    ctx.lineWidth = 1.7;
+    for(let i=0;i<4;i++){
+      ctx.beginPath();
+      ctx.arc(0,0,R, i*Math.PI/2 + 0.12, i*Math.PI/2 + Math.PI/2.6);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-t*0.55);
+    ctx.strokeStyle = 'rgba(255,150,220,.55)';
+    ctx.lineWidth = 1.2;
+    for(let i=0;i<3;i++){
+      ctx.beginPath();
+      ctx.arc(0,0,R*1.5, i*Math.PI*2/3, i*Math.PI*2/3 + 0.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // crosshair ticks
+    ctx.strokeStyle = 'rgba(160,210,255,.45)';
+    ctx.lineWidth = 1;
+    const L = R*1.9;
+    for(let i=0;i<4;i++){
+      const a = i*Math.PI/2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*R*1.25, Math.sin(a)*R*1.25);
+      ctx.lineTo(Math.cos(a)*L, Math.sin(a)*L);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // off-screen pointer
+  const [sx, sy] = w2s(selected.x, selected.y);
+  const m = 70;
+  if(sx > -m && sx < cw+m && sy > -m && sy < ch+m) return;
+
+  const cx = cw/2, cy = ch/2;
+  const dx = sx - cx, dy = sy - cy;
+  const tx = (cw/2 - 62) / (Math.abs(dx) || 1e-6);
+  const ty = (ch/2 - 62) / (Math.abs(dy) || 1e-6);
+  const k = Math.min(tx, ty);
+  const px = cx + dx*k, py = cy + dy*k;
+  const ang = Math.atan2(dy, dx);
+
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(ang);
+  ctx.fillStyle = 'rgba(160,210,255,.95)';
+  ctx.beginPath();
+  ctx.moveTo(13,0); ctx.lineTo(-7,7); ctx.lineTo(-7,-7);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(190,220,255,.9)';
+  ctx.fillText(selected.name, px - Math.cos(ang)*24, py - Math.sin(ang)*24 + 4);
+  ctx.textAlign = 'left';
+}
+
+/* =========================================================
+   5. MAIN LOOP
+   ========================================================= */
+function loop(now){
+  const dt = Math.min(60, now - lastNow) / 1000;
+  lastNow = now;
+  t += dt;
+
+  if(flyTween){
+    const p = Math.min(1, (now - flyTween.start) / flyTween.dur);
+    const e = p<0.5 ? 4*p*p*p : 1 - Math.pow(-2*p+2,3)/2; // easeInOutCubic
+    cam.x = flyTween.fx + (flyTween.tx - flyTween.fx) * e;
+    cam.y = flyTween.fy + (flyTween.ty - flyTween.fy) * e;
+    const lz = Math.log(flyTween.fz);
+    cam.z = Math.exp(lz + (Math.log(flyTween.tz) - lz) * e);
+    if(p >= 1) flyTween = null;
+  }
+
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* =========================================================
+   6. SELECTION + UI
+   ========================================================= */
+const card      = document.getElementById('card');
+const cardType  = document.getElementById('cardType');
+const cardTitle = document.getElementById('cardTitle');
+const cardDist  = document.getElementById('cardDist');
+const cardDesc  = document.getElementById('cardDesc');
+
+function select(o, fly){
+  selected = o;
+  if(fly) flyTo(o);
+  renderList();
+
+  if(!o){ card.classList.add('hidden'); return; }
+  const col = TYPE_COLOR[o.type];
+  cardType.textContent = TYPE_LABEL[o.type];
+  cardType.style.background = col + '22';
+  cardType.style.color = col;
+  cardType.style.border = '1px solid ' + col + '55';
+  cardTitle.textContent = o.name;
+  cardDist.textContent = '◈ ' + o.dist;
+  cardDesc.textContent = o.desc;
+  card.classList.remove('hidden');
+}
+
+document.getElementById('cardClose').onclick = ()=> select(null, false);
+
+/* ---------- hit testing ---------- */
+function pick(sx, sy){
+  let best = null, bestD = 1e9;
+  for(const o of OBJECTS){
+    if(!o._vis) continue;
+    const R = Math.max(o._sr*1.6, 16);
+    const d = Math.hypot(sx - o._sx, sy - o._sy);
+    if(d < R && d < bestD){ bestD = d; best = o; }
+  }
+  return best;
+}
+
+/* ---------- pointer: pan / pinch / click ---------- */
+const pointers = new Map();
+let dragging = false, movedDist = 0, lastX = 0, lastY = 0;
+let pinchStart = 0, pinchZoomStart = 1, pinchMid = null;
+
+canvas.addEventListener('pointerdown', e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if(pointers.size === 1){
+    dragging = true; movedDist = 0;
+    lastX = e.clientX; lastY = e.clientY;
+    flyTween = null;
+  } else if(pointers.size === 2){
+    const [a,b] = [...pointers.values()];
+    pinchStart = Math.hypot(a.x-b.x, a.y-b.y);
+    pinchZoomStart = cam.z;
+    pinchMid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+    dragging = false;
+  }
+});
+
+canvas.addEventListener('pointermove', e=>{
+  if(!pointers.has(e.pointerId)) {
+    // hover feedback
+    const h = pick(e.clientX, e.clientY);
+    if(h !== hovered){ hovered = h; canvas.style.cursor = h ? 'pointer' : 'grab'; }
+    return;
+  }
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+
+  if(pointers.size === 2){
+    const [a,b] = [...pointers.values()];
+    const d = Math.hypot(a.x-b.x, a.y-b.y);
+    const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+    if(pinchStart > 0){
+      const [wx, wy] = s2w(pinchMid.x, pinchMid.y);
+      cam.z = clamp(pinchZoomStart * (d/pinchStart), MINZ, MAXZ);
+      cam.x = wx - (mid.x - cw/2)/cam.z;
+      cam.y = wy - (mid.y - ch/2)/cam.z;
+    }
+    return;
+  }
+
+  if(!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  movedDist += Math.abs(dx) + Math.abs(dy);
+  cam.x -= dx / cam.z;
+  cam.y -= dy / cam.z;
+});
+
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if(pointers.size < 2){ pinchStart = 0; }
+  if(pointers.size === 0){
+    if(dragging && movedDist < 6){
+      const hit = pick(e.clientX, e.clientY);
+      if(hit) select(hit, true);
+      else select(null, false);
+    }
+    dragging = false;
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+
+/* ---------- wheel zoom ---------- */
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  flyTween = null;
+  const [wx, wy] = s2w(e.clientX, e.clientY);
+  const f = Math.exp(-e.deltaY * 0.0016);
+  cam.z = clamp(cam.z * f, MINZ, MAXZ);
+  cam.x = wx - (e.clientX - cw/2)/cam.z;
+  cam.y = wy - (e.clientY - ch/2)/cam.z;
+}, {passive:false});
+
+/* ---------- zoom buttons ---------- */
+function zoomBy(f){
+  flyTween = null;
+  const wx = cam.x, wy = cam.y;
+  cam.z = clamp(cam.z * f, MINZ, MAXZ);
+  cam.x = wx; cam.y = wy;
+}
+document.getElementById('zin').onclick  = ()=> zoomBy(1.6);
+document.getElementById('zout').onclick = ()=> zoomBy(1/1.6);
+document.getElementById('home').onclick = ()=>{ select(null,false); fitView(); };
+
+const labelsBtn = document.getElementById('labelsBtn');
+labelsBtn.onclick = ()=>{
+  showLabels = !showLabels;
+  labelsBtn.classList.toggle('off', !showLabels);
+};
+
+/* =========================================================
+   7. SEARCH + MENU
+   ========================================================= */
+const searchInput = document.getElementById('search');
+const suggestBox  = document.getElementById('suggest');
+const clearBtn    = document.getElementById('clearBtn');
+let sugIndex = -1;
+
+function matches(q){
+  q = q.trim().toLowerCase();
+  if(!q) return [];
+  return OBJECTS.filter(o =>
+    o.name.toLowerCase().includes(q) ||
+    o.type.includes(q) ||
+    (q.startsWith('black') && o.type === 'blackhole') ||
+    (q.startsWith('planet') && o.type === 'planet') ||
+    (q.startsWith('star') && o.type === 'star') ||
+    (q.startsWith('galax') && o.type === 'galaxy')
+  ).slice(0, 9);
+}
+
+function renderSuggest(q){
+  const list = matches(q);
+  sugIndex = -1;
+  if(!list.length){ suggestBox.classList.remove('show'); return; }
+  suggestBox.innerHTML = list.map((o,i)=>{
+    const c = TYPE_COLOR[o.type];
+    return '<div class="sugItem" data-i="'+i+'">' +
+      '<span class="dot" style="color:'+c+'"></span>' +
+      '<span>'+o.name+'</span>' +
+      '<small>'+TYPE_LABEL[o.type]+'</small></div>';
+  }).join('');
+  suggestBox.classList.add('show');
+  suggestBox.querySelectorAll('.sugItem').forEach(el=>{
+    el.onclick = ()=>{
+      const o = list[+el.dataset.i];
+      searchInput.value = o.name;
+      suggestBox.classList.remove('show');
+      select(o, true);
+    };
+  });
+  return list;
+}
+
+let currentSug = [];
+searchInput.addEventListener('input', ()=>{
+  const v = searchInput.value;
+  clearBtn.classList.toggle('show', v.length > 0);
+  currentSug = renderSuggest(v) || [];
+});
+searchInput.addEventListener('keydown', e=>{
+  const items = suggestBox.querySelectorAll('.sugItem');
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    if(!items.length) return;
+    sugIndex = e.key === 'ArrowDown'
+      ? (sugIndex + 1) % items.length
+      : (sugIndex - 1 + items.length) % items.length;
+    items.forEach((el,i)=> el.classList.toggle('active', i === sugIndex));
+  } else if(e.key === 'Enter'){
+    if(currentSug.length){
+      const o = currentSug[sugIndex >= 0 ? sugIndex : 0];
+      searchInput.value = o.name;
+      suggestBox.classList.remove('show');
+      select(o, true);
+    }
+  } else if(e.key === 'Escape'){
+    suggestBox.classList.remove('show');
+    searchInput.blur();
+  }
+});
+clearBtn.onclick = ()=>{
+  searchInput.value = '';
+  clearBtn.classList.remove('show');
+  suggestBox.classList.remove('show');
+  searchInput.focus();
+};
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.searchBox')) suggestBox.classList.remove('show');
+});
+
+/* ---------- side panel ---------- */
+const panel     = document.getElementById('panel');
+const objList   = document.getElementById('objList');
+const panelSrch = document.getElementById('panelSearch');
+let activeFilter = 'all';
+
+document.getElementById('menuBtn').onclick = ()=>{
+  panel.classList.toggle('open');
+  if(panel.classList.contains('open')) panelSrch.focus();
+};
+document.getElementById('closePanel').onclick = ()=> panel.classList.remove('open');
+
+document.querySelectorAll('.chip').forEach(ch=>{
+  ch.onclick = ()=>{
+    document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+    ch.classList.add('active');
+    activeFilter = ch.dataset.f;
+    renderList();
+  };
+});
+panelSrch.addEventListener('input', renderList);
+
+const GROUP_ORDER = ['planet','star','blackhole','galaxy'];
+const GROUP_NAME  = { planet:'PLANETS', star:'STARS', blackhole:'BLACK HOLES', galaxy:'GALAXIES' };
+
+function renderList(){
+  const q = panelSrch.value.trim().toLowerCase();
+  let html = '';
+
+  for(const g of GROUP_ORDER){
+    if(activeFilter !== 'all' && activeFilter !== g) continue;
+    const items = OBJECTS.filter(o =>
+      o.type === g && (!q || o.name.toLowerCase().includes(q))
+    );
+    if(!items.length) continue;
+
+    html += '<div class="groupLabel">' + GROUP_NAME[g] + ' · ' + items.length + '</div>';
+    for(const o of items){
+      const sel = (o === selected) ? ' sel' : '';
+      html += '<div class="objItem'+sel+'" data-name="'+o.name+'">' +
+        '<span class="dot" style="color:'+TYPE_COLOR[o.type]+'"></span>' +
+        '<span>'+o.name+'</span>' +
+        '<span class="t">'+TYPE_LABEL[o.type].split(' ')[0]+'</span></div>';
+    }
+  }
+
+  if(!html) html = '<div class="groupLabel">NO MATCHES</div>';
+  objList.innerHTML = html;
+
+  objList.querySelectorAll('.objItem').forEach(el=>{
+    el.onclick = ()=>{
+      const o = OBJECTS.find(x=>x.name === el.dataset.name);
+      if(o){ select(o, true); if(window.innerWidth < 900) panel.classList.remove('open'); }
+    };
+  });
+}
+renderList();
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', e=>{
+  if(e.key === 'Escape'){
+    panel.classList.remove('open');
+    suggestBox.classList.remove('show');
+    searchInput.blur();
+  }
+});
+
+/* ---------- welcome ---------- */
+setTimeout(()=>{
+  const sgr = OBJECTS.find(o=>o.name === 'Sagittarius A*');
+  if(sgr) select(sgr, false);
+}, 600);
+</script>
+</body>
+</html>
